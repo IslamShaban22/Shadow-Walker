@@ -1,0 +1,16 @@
+{
+  "name": "shadow-walker",
+  "version": "1.0.0",
+  "description": "Shadow Walker — a first-person 3D shadow-puzzle game built with Three.js (WebGL). Computer Graphics course project.",
+  "main": "index.html",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": ["three.js", "webgl", "shadow-mapping", "game", "computer-graphics"],
+  "authors": ["Ahmed Elgnainy", "Fares Emad", "Islam Shaaban"],
+  "license": "MIT",
+  "dependencies": {},
+  "vendoredDependencies": { "three": "0.187.0" }
+}

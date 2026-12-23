@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shadow Walker — A 3D Shadow-Puzzle Game</title>
+  <link rel="stylesheet" href="./style.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2210%22 fill=%22%23f3c06a%22/%3E%3C/svg%3E" />
+  <!-- Three.js is vendored locally (vendor/three) so the game runs offline. -->
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- ===================== HUD ===================== -->
+  <div id="hud" class="hidden">
+    <div id="hud-room" class="panel">
+      <div class="room-label"><span id="room-num">ROOM 1 / 4</span></div>
+      <div id="room-name">The Pillar</div>
+      <div id="puzzle-status">—</div>
+    </div>
+    <div id="hud-stats" class="panel">
+      <div class="stat"><span class="stat-label">TIME</span><span id="timer">12:00</span></div>
+      <div class="stat"><span class="stat-label">BATTERY</span>
+        <div id="battery-bar"><div id="battery-fill"></div></div><span id="battery-pct">100%</span>
+      </div>
+      <div class="stat small"><span class="stat-label">MOVES</span><span id="moves">0</span></div>
+      <div id="battery-warning" class="hidden">⚠ LOW BATTERY — find a cell or switch the lamp off (L)</div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="toast" class="hidden"></div>
+    <div id="lamp-widget" class="panel">
+      <div class="lw-head"><span id="lw-name">Lamp 1</span><span id="lw-state">CARRIED</span></div>
+      <div class="lw-body">
+        <canvas id="lw-canvas" width="150" height="80"></canvas>
+        <div class="lw-info">
+          <div>Height <b id="lw-height">1.4 m</b></div>
+          <div>Yaw <b id="lw-yaw">0°</b></div>
+          <div>Tilt <b id="lw-pitch">0°</b></div>
+          <div>Light <b id="lw-color"><span class="swatch"></span>White</b></div>
+          <div id="lw-onoff">ON</div>
+        </div>
+      </div>
+      <div id="lw-hint">Tab: switch lamp</div>
+    </div>
+    <div id="help-tip">H — help &amp; hints</div>
+    <div id="help-panel" class="panel hidden">
+      <h3>Controls</h3>
+      <div class="controls-grid">
+        <span>WASD / Shift</span><span>Move / sprint</span>
+        <span>Space</span><span>Jump</span>
+        <span>Mouse</span><span>Look</span>
+        <span>Left click</span><span>Pick up lamp · place it · click floor to move selected lamp</span>
+        <span>Right drag</span><span>Drag selected lamp across the floor</span>
+        <span>R / F · wheel</span><span>Raise / lower lamp</span>
+        <span>Arrow keys</span><span>Rotate / tilt beam</span>
+        <span>T</span><span>Aim lamp at crosshair</span>
+        <span>C / L</span><span>Light colour / lamp on-off</span>
+        <span>G</span><span>Grab / drop lamp</span>
+        <span>Tab</span><span>Select next lamp</span>
+        <span>V</span><span>Beam cone guide</span>
+        <span>E</span><span>Interact</span>
+        <span>I / K</span><span>Matrix debug / light depth view</span>
+        <span>M · Esc</span><span>Mute · pause</span>
+      </div>
+      <h3>Hint <small>(press H again for the next hint)</small></h3>
+      <p id="hint-text"></p>
+    </div>
+    <pre id="debug-overlay" class="hidden"></pre>
+    <div id="depth-label" class="hidden">Light’s depth view (shadow camera)</div>
+    <div id="vignette"></div>
+  </div>
+
+  <!-- ===================== SCREENS ===================== -->
+  <div id="menu" class="screen">
+    <div class="menu-card">
+      <h1 class="title">SHADOW<span>WALKER</span></h1>
+      <p class="tagline">Trapped in an abandoned museum, you carry the only light.<br />Bend the shadows to find the way out.</p>
+      <div class="menu-buttons">
+        <button id="btn-start" class="btn primary">Start Game</button>
+        <button id="btn-instructions" class="btn">Instructions</button>
+        <button id="btn-settings" class="btn">Settings</button>
+      </div>
+      <div class="difficulty">
+        <span>Difficulty:</span>
+        <label><input type="radio" name="difficulty" value="easy" /> Easy</label>
+        <label><input type="radio" name="difficulty" value="normal" checked /> Normal</label>
+        <label><input type="radio" name="difficulty" value="hard" /> Hard</label>
+      </div>
+      <p class="best">Best score: <span id="best-score">—</span></p>
+      <p class="credits">Computer Graphics Course Project · Ahmed Elgnainy · Fares Emad · Islam Shaaban</p>
+    </div>
+  </div>
+
+  <div id="instructions" class="screen hidden">
+    <div class="menu-card wide">
+      <h2>How to play</h2>
+      <div class="instr-cols">
+        <div>
+          <h3>Goal</h3>
+          <p>Escape the museum through three rooms before the <b>timer</b> or your <b>lamp battery</b> runs out.
+          Every object casts a real-time shadow — move the lamp to make shadows reveal buttons, solve mechanisms and form platforms.</p>
+          <h3>The rooms</h3>
+          <p><b>1 · The Pillar.</b> Stretch the pillar's shadow onto the mark on the far wall. Lower lamp = longer shadow.</p>
+          <p><b>2 · The Rotating Ring.</b> The ring's shadow is a perfect circle only for a moment. Pull the lever exactly then.</p>
+          <p><b>3 · The Pendulum Crossing.</b> Only shadow is solid over the chasms. Set up both lamps so the swinging pendulums cast moving platforms, then cross — jump (Space) over small gaps.</p>
+          <h3>Tips</h3>
+          <p>Coloured light (C) reveals hidden symbols. Switch the lamp off (L) to save battery. Every lamp adjustment counts as a move in your score.</p>
+        </div>
+        <div>
+          <h3>Controls</h3>
+          <div class="controls-grid">
+            <span>WASD · Shift</span><span>Move · sprint</span>
+            <span>Space</span><span>Jump (hop between shadows in Room 3)</span>
+            <span>Mouse</span><span>Look around</span>
+            <span>Left click</span><span>Pick up / place lamp, or click the floor to move the selected lamp</span>
+            <span>Right mouse drag</span><span>Drag the selected lamp</span>
+            <span>R / F · wheel</span><span>Lamp height</span>
+            <span>Arrow keys</span><span>Lamp direction &amp; tilt</span>
+            <span>T</span><span>Aim lamp at crosshair</span>
+            <span>C</span><span>Light colour (white/red/cyan)</span>
+            <span>L</span><span>Lamp on / off</span>
+            <span>G</span><span>Grab / drop lamp</span>
+            <span>Tab</span><span>Switch lamp (Room 3)</span>
+            <span>E</span><span>Interact</span>
+            <span>H</span><span>Help &amp; hints</span>
+            <span>Esc / P</span><span>Pause</span>
+          </div>
+        </div>
+      </div>
+      <button class="btn back">Back</button>
+    </div>
+  </div>
+
+  <div id="settings" class="screen hidden">
+    <div class="menu-card">
+      <h2>Settings</h2>
+      <div class="setting"><label>Shadow quality</label>
+        <select id="set-quality"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></div>
+      <div class="setting"><label>Soft shadows (PCF)</label><input type="checkbox" id="set-soft" checked /></div>
+      <div class="setting"><label>Shading model</label>
+        <select id="set-shading"><option value="phong" selected>Phong (diffuse + specular)</option><option value="pbr">PBR (roughness / metalness)</option></select></div>
+      <div class="setting"><label>Mouse sensitivity</label><input type="range" id="set-sens" min="0.5" max="2" step="0.1" value="1" /></div>
+      <div class="setting"><label>Music volume</label><input type="range" id="set-music" min="0" max="1" step="0.05" value="0.5" /></div>
+      <div class="setting"><label>Sound effects</label><input type="range" id="set-sfx" min="0" max="1" step="0.05" value="0.8" /></div>
+      <div class="setting"><label>Show FPS</label><input type="checkbox" id="set-fps" /></div>
+      <button class="btn back">Back</button>
+    </div>
+  </div>
+
+  <div id="pause" class="screen hidden">
+    <div class="menu-card">
+      <h2>Paused</h2>
+      <div class="menu-buttons">
+        <button id="btn-resume" class="btn primary">Resume</button>
+        <button id="btn-restart" class="btn">Restart</button>
+        <button id="btn-pause-instr" class="btn">Instructions</button>
+        <button id="btn-pause-settings" class="btn">Settings</button>
+        <button id="btn-quit" class="btn">Quit to Main Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="transition" class="screen hidden">
+    <div class="transition-card">
+      <div id="tr-num">ROOM 1</div>
+      <div id="tr-name">The Pillar</div>
+      <div id="tr-sub">Tutorial</div>
+    </div>
+  </div>
+
+  <div id="victory" class="screen hidden">
+    <div class="menu-card">
+      <h2 class="win">You escaped the museum!</h2>
+      <div id="grade">S</div>
+      <div id="score-total">0</div>
+      <table id="score-table"></table>
+      <p id="score-best"></p>
+      <div class="menu-buttons">
+        <button id="btn-again" class="btn primary">Play Again</button>
+        <button class="btn to-menu">Main Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="gameover" class="screen hidden">
+    <div class="menu-card">
+      <h2 class="lose">Game Over</h2>
+      <p id="go-reason">The darkness swallowed you.</p>
+      <p id="go-stats"></p>
+      <div class="menu-buttons">
+        <button id="btn-retry" class="btn primary">Try Again</button>
+        <button class="btn to-menu">Main Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="click-to-play" class="screen hidden">
+    <div class="menu-card small"><p>Click to continue</p><small>(the mouse will be captured — press Esc to pause)</small></div>
+  </div>
+
+  <div id="fade"></div>
+  <div id="fps" class="hidden"></div>
+  <div id="loading" class="screen"><div class="menu-card small"><p>Lighting the lamp…</p></div></div>
+  <noscript>Shadow Walker needs JavaScript and WebGL.</noscript>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
